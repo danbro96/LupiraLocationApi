@@ -90,7 +90,7 @@ raw lat·lon track tools, no mutations. Tools call the same Core services as RES
 
 | Area | Choice | Version |
 |---|---|---|
-| Runtime | .NET | 10 (`net10.0`) |
+| Runtime | .NET | 11 (`net11.0`) |
 | Web | ASP.NET Core Minimal APIs | 10 |
 | Document store | [Marten](https://martendb.io) on PostgreSQL (plain documents — not event-sourced) | 9.6.0 |
 | Time-series | Raw Npgsql over native range-partitioned tables | (Npgsql via Marten) |
@@ -105,7 +105,7 @@ Requires PostgreSQL (any reasonably current version; only stock SQL + native par
 
 ## Run locally
 
-**Prerequisites:** .NET 10 SDK, and Docker (for a local Postgres and for the integration tests).
+**Prerequisites:** .NET 11 SDK, and Docker (for a local Postgres and for the integration tests).
 
 ```bash
 # A throwaway Postgres for local dev:

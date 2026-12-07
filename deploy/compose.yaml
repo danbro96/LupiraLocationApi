@@ -1,5 +1,5 @@
 # Sample Compose definition for lupira-location-api.
-# Single .NET 10 service: REST at root for device management + location query, DeviceKey-authed location telemetry ingest,
+# Single .NET 11 service: REST at root for device management + location query, DeviceKey-authed location telemetry ingest,
 # over its OWN Postgres database.
 #
 # NOTE: the default hostnames, network names, image, and port below are the author's own and are SAMPLES.
