@@ -26,6 +26,12 @@ public sealed class DevicesHandler(CurrentUser user, DeviceService devices)
         return OpResultMap.OkNotFoundProblem(await devices.RenameAsync(u.Id, id, body, ct));
     }
 
+    public async Task<Results<Ok<DeviceDto>, NotFound, ProblemHttpResult, UnauthorizedHttpResult>> SetExternalIdAsync(Guid id, SetDeviceExternalIdRequest body, CancellationToken ct)
+    {
+        var u = await user.GetAsync(ct);
+        return OpResultMap.OkNotFoundProblem(await devices.SetExternalIdAsync(u.Id, id, body, ct));
+    }
+
     public async Task<Results<NoContent, NotFound, ProblemHttpResult, UnauthorizedHttpResult>> RetireAsync(Guid id, CancellationToken ct)
     {
         var u = await user.GetAsync(ct);

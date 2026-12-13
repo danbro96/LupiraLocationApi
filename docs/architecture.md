@@ -71,6 +71,8 @@ Identity is **just-in-time provisioned** and local to this service:
 - **Single-owner devices.** A `Device` is owned directly by the `Principal` that registered it
   ([DeviceService.cs](../src/LupiraLocationApi.Core/Application/DeviceService.cs)). There is no sharing model;
   ownership is the only authorization gate, and every query is scoped to the calling principal's own data.
+  Registration is idempotent per `(principal, ExternalId)` among active devices: the same phone gets its device
+  back with a fresh key (old keys revoked) and the high-water `seq` its uploader must continue above.
 
 ### Two auth policies
 

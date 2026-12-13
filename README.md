@@ -14,6 +14,8 @@ a multi-tenant or social product. All data belongs to one principal and is isola
   `sub` is the durable anchor; email is a mutable lookup key. There is no shared user table.
 - **Devices** — register / list / rename / retire the devices that feed telemetry. Registration mints a
   one-time, per-device **ingest API key**. A device is owned directly by the principal that registered it.
+  A registration carrying the `externalId` of the caller's active device (a phone sends its Android ID)
+  returns that device with a fresh key and revokes the old ones; a retired device is never matched.
 - **Ingest** — batched NDJSON upload of GPS fixes. Idempotent (each fix carries a device-assigned `seq`),
   resumable (a cursor reports the high-water `seq`), and pausable (a per-device kill-switch). Raw fixes
   land in time-partitioned tables (native weekly range partitions — no PostGIS or TimescaleDB).
@@ -48,8 +50,9 @@ REST — `ApiPolicy` (OIDC JWT):
 |---|---|---|
 | GET | `/me` | The caller's resolved local identity (JIT-provisioned). |
 | GET | `/devices` | List the caller's devices. |
-| POST | `/devices` | Register a device; returns the one-time ingest API key. |
+| POST | `/devices` | Register a device, or re-key the caller's active device with the same `externalId`; returns the one-time ingest API key and the device's `lastSeq`. |
 | PUT | `/devices/{id}` | Rename a device. |
+| PUT | `/devices/{id}/external-id` | Record a device's own stable id (409 if another active device holds it). |
 | DELETE | `/devices/{id}` | Retire a device (revokes its ingest keys). |
 | GET | `/location/current` | Latest known location per device. |
 | GET | `/location/track` | Raw track over a time range (capped). |
