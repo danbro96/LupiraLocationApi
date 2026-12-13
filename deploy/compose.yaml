@@ -20,8 +20,13 @@ services:
 
       # Telemetry ingest auth is per-device API key (minted at device registration) — no extra config.
 
-      # Reverse-geocoding for place labels — self-hosted Nominatim. Empty disables it (cache-only / coarse).
-      Nominatim__BaseUrl: ${NOMINATIM_BASE_URL:-}
+      # Place labels — LupiraGeoApi reverse geocoding over a client-credentials hop (the scope must carry Geo's
+      # audience). Empty disables it (labels are null).
+      Geo__BaseUrl: ${GEO_BASE_URL:-}
+      Geo__TokenUrl: ${GEO_TOKEN_URL:-}
+      Geo__ClientId: ${GEO_CLIENT_ID:-}
+      Geo__ClientSecret: ${GEO_CLIENT_SECRET:-}
+      Geo__Scope: ${GEO_SCOPE:-}
 
       # Telemetry retention + maintenance.
       Telemetry__LocationRetentionDays: ${LOCATION_RETENTION_DAYS:-90}

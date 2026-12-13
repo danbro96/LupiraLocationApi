@@ -28,6 +28,25 @@ public class InternalEndpointTests(LocationApiTestFactory factory) : Integration
         // Quantized (~100 m), never the raw fix.
         Assert.Equal(59.33, dto.Lat, 1);
         Assert.Equal(18.07, dto.Lon, 1);
+        Assert.Equal(FakePlaceLabeler.LabelFor(59.33, 18.07), dto.Label);
+    }
+
+    [Fact]
+    public async Task PlaceAt_VisitMatch_CarriesTheVisitsSpreadAndGap()
+    {
+        var api = Factory.ApiClient("alice@x.test");
+        var (pid, key, deviceId) = await SetupDeviceAsync(api);
+        var (day, baseTs) = SafeDay();
+        await IngestLocationAsync(key, Enumerable.Range(0, 9).Select(k => Fix(k + 1, baseTs.AddMinutes(k * 3), 59.3300, 18.0700)));
+        await RollupAsync(pid, deviceId, day);
+
+        var resp = await ServiceClient().GetAsync($"/internal/location/place-at?sub={Uri.EscapeDataString("dev|alice@x.test")}&ts={Uri.EscapeDataString(baseTs.AddMinutes(10).UtcDateTime.ToString("O"))}");
+        resp.EnsureSuccessStatusCode();
+        var dto = (await resp.Content.ReadFromJsonAsync<PlaceLabelAtDto>())!;
+
+        Assert.Equal("visit", dto.Source);
+        Assert.Equal(0, dto.RadiusM!.Value, 3);
+        Assert.Equal(180, dto.MaxGapS);
     }
 
     [Fact]

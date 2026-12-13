@@ -40,6 +40,7 @@
     </PackageReference>
     <PackageReference Include="Lupira.Auth.DeviceKeys.AspNetCore" Version="0.2.0" />
     <PackageReference Include="Lupira.Auth.Jwt" Version="0.3.0" />
+    <PackageReference Include="Lupira.Clients.ServiceTokens" Version="0.2.0" />
     <PackageReference Include="Lupira.Hosting.Defaults" Version="0.2.0" />
     <PackageReference Include="Lupira.Hosting.Health" Version="0.2.0" />
     <PackageReference Include="Lupira.Hosting.LanEdge" Version="2.0.0" />

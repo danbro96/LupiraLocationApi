@@ -162,7 +162,8 @@ All configuration is environment-driven (double-underscore maps to nested keys, 
 | `ConnectionStrings__Postgres` | yes (prod) | local dev string | Postgres connection (both schemas live in one DB). |
 | `Auth__Oidc__Authority` | yes (prod) | — | OIDC issuer URL. The API only *validates* JWTs (resource server); any OIDC provider works. |
 | `Auth__Oidc__Audience` | yes (prod) | — | Expected token audience. |
-| `Nominatim__BaseUrl` | no | empty | Base URL of a [Nominatim](https://nominatim.org) instance for reverse-geocoded place labels. Empty disables labelling (cache-only / null). |
+| `Geo__BaseUrl` | no | empty | Base URL of a [LupiraGeoApi](https://github.com/danbro96/LupiraGeoApi) instance; place labels come from its reverse geocoding (a verified gazetteer place name, else the address). Empty disables labelling (labels are null). |
+| `Geo__TokenUrl` / `Geo__ClientId` / `Geo__ClientSecret` / `Geo__Scope` | with `Geo__BaseUrl` | — | OAuth client credentials for the Geo hop; the scope must carry Geo's audience. |
 | `Telemetry__LocationRetentionDays` | no | `90` | Raw-fix retention; older partitions are dropped. |
 | `Telemetry__MaintenanceEnabled` | no | `true` | Toggles the background partition/rollup/retention service. |
 | `Location__Rollup__TimeZoneId` | no | `Europe/Stockholm` | IANA zone whose local midnight splits rollup days (visits, trips, daily summaries). |

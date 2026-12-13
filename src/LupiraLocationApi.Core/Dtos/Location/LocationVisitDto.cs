@@ -21,5 +21,5 @@ public sealed class LocationVisitDto
     /// missing data.</summary>
     public required double MaxGapS { get; set; }
 
-    public string? PlaceLabel { get; set; }
+    public required string? PlaceLabel { get; set; }
 }

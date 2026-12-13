@@ -1,5 +1,6 @@
 using Lupira.Postgres.Partitions;
 using LupiraLocationApi.Core.Application.Telemetry;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -10,7 +11,7 @@ public static class TelemetryServiceCollectionExtensions
     {
         services.AddSingleton(new PartitionManager("telemetry"));
         services.AddScoped<TrackingStateService>();
-        services.AddScoped<PlaceLabelService>();
+        services.TryAddSingleton<IPlaceLabeler, NullPlaceLabeler>();
         services.AddScoped<LocationIngestService>();
         services.AddScoped<LocationQueryService>();
         services.AddScoped<TripVisitService>();

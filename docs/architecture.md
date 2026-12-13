@@ -13,8 +13,8 @@ The solution is two projects, and the split is the architectural boundary:
   DTOs, and mappers. It has **no ASP.NET dependency** (only Marten/Npgsql flow in), so the domain can never
   reach for HTTP concerns. This is enforced by the compiler via the project reference direction.
 - **`LupiraLocationApi`** — a thin ASP.NET host. Minimal-API endpoint groups delegate to handlers, which
-  call Core services and map results to the wire. Auth schemes, health checks, OpenAPI/Scalar wiring, and
-  the background maintenance service live here.
+  call Core services and map results to the wire. Auth schemes, health checks, OpenAPI/Scalar wiring, the
+  Geo place-label client, and the background maintenance service live here.
 
 ```
 HTTP ─▶ Endpoints/ ─▶ Handlers/ ─▶ Core: Application services ─▶ Marten (location) + Npgsql (telemetry)
@@ -43,7 +43,7 @@ never overlap:
 
 - **`location` (Marten documents).** Discrete, low-frequency, mutable state: the `Principal` identity, the
   registered `Device`s and their `DeviceApiKey`s, the per-device `TrackingState`, and the *derived*
-  intelligence (`LocationVisit`, `LocationTrip`, `DailyLocationSummary`, `PlaceLabel` cache, and the
+  intelligence (`LocationVisit`, `LocationTrip`, `DailyLocationSummary`, and the
   `LocationRollupCheckpoint`). Configured in
   [MartenRegistrations.cs](../src/LupiraLocationApi.Core/MartenRegistrations.cs); Marten runs as a **plain
   document store** (`UseLightweightSessions`) — there is **no event sourcing** here.
@@ -133,7 +133,9 @@ stay or trip crossing midnight stays whole. It reads accurate fixes (≤50 m acc
   between strays beyond 250 m; indoor jitter otherwise splits one stay into several. `MaxGapS` records the
   longest stretch between consecutive fixes, so a consumer can tell a well-sampled stay from one inferred
   across missing data.
-- **Trips** — the movement between consecutive visits: path distance, duration, average speed (distance over
+- **Trips** — the movement between consecutive visits, split wherever consecutive fixes are more than 30 minutes
+  apart, so no trip spans missing data; only the run leaving a visit links `FromVisitId`, and only the run reaching
+  one links `ToVisitId`. Each trip has path distance, duration, average speed (distance over
   duration), highest trusted GNSS speed, and the mode covering the most distance
   ([TripModeClassifier.cs](../src/LupiraLocationApi.Core/Application/Telemetry/TripModeClassifier.cs)). Each
   step is classed from its displacement speed and GNSS speed; fast displacement the GNSS never registered
@@ -146,13 +148,14 @@ uses a deterministic id from `(principal, device, date)`). Visits and trips are 
 requested range. Because Visits/Trips/Summaries are Marten documents in the `location` schema, they
 **survive raw-fix retention drop**.
 
-**Place labels** ([PlaceLabelService.cs](../src/LupiraLocationApi.Core/Application/Telemetry/PlaceLabelService.cs))
-are resolve-once-and-freeze: a coordinate is quantized to a ~100 m grid cell (stable deterministic id) and
-reverse-geocoded against a Nominatim instance if `Nominatim__BaseUrl` is set. The result is cached as a
-`PlaceLabel` document and frozen onto visits. If unset, or on any failure, the label is simply `null` — it
-never blocks ingest and never calls out unless configured. `GET /location/at` returns only a coarse
-label + coarsened coordinate, never the raw fix: the visit covering the time, else the nearest accurate fix
-within 30 minutes (with its `FixTs`), else `none`.
+**Place labels** come from LupiraGeoApi through the `IPlaceLabeler` seam
+([GeoPlaceLabelClient.cs](../src/LupiraLocationApi/Clients/GeoPlaceLabelClient.cs)): `GET geocode/reverse` with the
+raw visit centroid or fix, read as the verified gazetteer place name, else the address. The hop is service-authed
+(client credentials, `Geo__*`). The rollup freezes the label onto each visit and the day's places, so an
+`AlgorithmVersion` bump relabels the retention window. With `Geo__BaseUrl` unset, or on any failure, the label is
+`null` — it never blocks ingest or the rollup. `GET /location/at` returns only a coarse label + coarsened (~100 m)
+coordinate, never the raw fix: the visit covering the time (with its `RadiusM` and `MaxGapS`), else the nearest
+accurate fix within 30 minutes (with its `FixTs`), else `none`.
 
 ## Error handling & transport mapping
 
@@ -253,14 +256,6 @@ classDiagram
         +double Lon
         +double Minutes
     }
-    class PlaceLabel {
-        +Guid Id
-        +double Lat
-        +double Lon
-        +string Label
-        +string Source
-        +DateTimeOffset ResolvedAt
-    }
     class LocationRollupCheckpoint {
         +string Id
         +int AlgorithmVersion
@@ -323,7 +318,6 @@ classDiagram
     LocationTrip --> MotionActivity
     location_point --> LocationProvider
     location_point --> MotionActivity
-    LocationVisit --> PlaceLabel : frozen name
     location_point --> location_current : latest snapshot
 ```
 

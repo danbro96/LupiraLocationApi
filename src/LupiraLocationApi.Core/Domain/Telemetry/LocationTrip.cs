@@ -1,6 +1,7 @@
 namespace LupiraLocationApi.Core.Domain.Telemetry;
 
-/// <summary>Movement between two stays. Materialized by the rollup job into the <c>location</c> schema.</summary>
+/// <summary>Contiguous movement between stays; a gap over 30 min between fixes ends it. Materialized by the rollup job
+/// into the <c>location</c> schema.</summary>
 public sealed class LocationTrip
 {
     public Guid Id { get; set; }

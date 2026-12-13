@@ -24,11 +24,10 @@ public static class MartenRegistrations
         opts.Schema.For<Device>().Index(x => x.PrincipalId);
         opts.Schema.For<DeviceApiKey>().Index(x => x.PrincipalId).Index(x => x.DeviceId);
 
-        // Derived location intelligence + caches (materialized by the rollup; survive raw telemetry drop).
+        // Derived location intelligence (materialized by the rollup; survive raw telemetry drop).
         opts.Schema.For<LocationVisit>().Index(x => x.PrincipalId);
         opts.Schema.For<LocationTrip>().Index(x => x.PrincipalId);
         opts.Schema.For<DailyLocationSummary>().Index(x => x.PrincipalId);
-        opts.Schema.For<PlaceLabel>();
         opts.Schema.For<TrackingState>().Index(x => x.PrincipalId);
         opts.Schema.For<LocationRollupCheckpoint>();
 

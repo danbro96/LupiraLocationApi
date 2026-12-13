@@ -1,5 +1,6 @@
 using Lupira.Auth.DeviceKeys.AspNetCore;
 using Lupira.Auth.Jwt;
+using Lupira.Clients.ServiceTokens;
 using Lupira.Hosting.Defaults;
 using Lupira.Hosting.Health;
 using Lupira.Hosting.LanEdge;
@@ -10,6 +11,7 @@ using Lupira.Identity.Marten.AspNetCore;
 using Lupira.Mcp;
 using Lupira.Postgres.Health;
 using LupiraLocationApi.Auth;
+using LupiraLocationApi.Clients;
 using LupiraLocationApi.Core.Application.Telemetry;
 using LupiraLocationApi.Core.Telemetry;
 using LupiraLocationApi.Endpoints;
@@ -18,6 +20,7 @@ using LupiraLocationApi.Mcp;
 using LupiraLocationApi.Workers;
 using Marten;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,6 +29,19 @@ var builder = WebApplication.CreateBuilder(args);
 // transport-neutral services). Connection string is read lazily from ConnectionStrings:Postgres inside AddLocationCore. ---
 builder.Services.AddLocationCore();
 builder.Services.Configure<LocationRollupOptions>(builder.Configuration.GetSection("Location:Rollup"));
+
+// Place labels from LupiraGeoApi (service-authed); unset Geo:BaseUrl keeps Core's null labeler.
+var geoSection = builder.Configuration.GetSection(GeoApiOptions.SectionName);
+if (geoSection.Get<GeoApiOptions>() is { IsConfigured: true })
+{
+    builder.Services.Configure<GeoApiOptions>(geoSection);
+    builder.Services.AddHttpClient<IPlaceLabeler, GeoPlaceLabelClient>((sp, http) =>
+        {
+            http.BaseAddress = new Uri(sp.GetRequiredService<IOptions<GeoApiOptions>>().Value.BaseUrl);
+            http.Timeout = TimeSpan.FromSeconds(15);
+        })
+        .AddLupiraServiceToken<GeoApiOptions>();
+}
 
 // --- Host-only services: identity (claims -> PrincipalDirectory) + the thin REST/ingest handlers. ---
 builder.Services.AddHttpContextAccessor();

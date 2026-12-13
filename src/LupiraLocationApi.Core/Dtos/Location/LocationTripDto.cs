@@ -16,7 +16,7 @@ public sealed class LocationTripDto
     public required double DurationS { get; set; }
 
     /// <summary>Mode covering the most distance, inferred from displacement and GNSS speed.</summary>
-    public MotionActivity? DominantActivity { get; set; }
+    public required MotionActivity? DominantActivity { get; set; }
 
     /// <summary>Distance over duration.</summary>
     public required double AvgSpeedMps { get; set; }
@@ -27,7 +27,7 @@ public sealed class LocationTripDto
     /// <summary>Endpoint visits (when the trip started/ended at a detected stay-point) — lets a client join trips to
     /// visit markers without time-window heuristics. The trip carries no geometry; fetch the polyline via
     /// GET /location/track/thinned for [StartTs, EndTs].</summary>
-    public Guid? FromVisitId { get; set; }
+    public required Guid? FromVisitId { get; set; }
 
-    public Guid? ToVisitId { get; set; }
+    public required Guid? ToVisitId { get; set; }
 }

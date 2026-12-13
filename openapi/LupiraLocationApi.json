@@ -1621,8 +1621,11 @@
           "endTs",
           "distanceM",
           "durationS",
+          "dominantActivity",
           "avgSpeedMps",
-          "maxSpeedMps"
+          "maxSpeedMps",
+          "fromVisitId",
+          "toVisitId"
         ],
         "type": "object",
         "properties": {
@@ -1694,7 +1697,8 @@
           "lon",
           "radiusM",
           "sampleCount",
-          "maxGapS"
+          "maxGapS",
+          "placeLabel"
         ],
         "type": "object",
         "properties": {
@@ -1788,9 +1792,13 @@
       "PlaceLabelAtDto": {
         "required": [
           "ts",
+          "label",
           "lat",
           "lon",
-          "source"
+          "source",
+          "fixTs",
+          "radiusM",
+          "maxGapS"
         ],
         "type": "object",
         "properties": {
@@ -1820,8 +1828,24 @@
               "null",
               "string"
             ],
-            "description": "Time of the matched fix when Source is fix.",
+            "description": "Time of the matched fix; when Source is visit, the visit's fix nearest to DateTimeOffset PlaceLabelAtDto.Ts (null once raw fixes age out).",
             "format": "date-time"
+          },
+          "radiusM": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Spread of the covering visit's fixes when Source is visit.",
+            "format": "double"
+          },
+          "maxGapS": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Longest stretch without fixes inside the covering visit when Source is visit; a long gap means the stay\n            is inferred across missing data.",
+            "format": "double"
           }
         },
         "description": "A coarse \"where was I at T\" answer — a place label + coarsened coordinate, never the raw fix. Synergy-safe."
@@ -2064,6 +2088,7 @@
       },
       "VisitedPlaceDto": {
         "required": [
+          "label",
           "lat",
           "lon",
           "minutes"

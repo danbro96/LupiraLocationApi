@@ -12,12 +12,14 @@ namespace LupiraLocationApi.Core.Application.Telemetry;
 /// raw fixes, and materializes them as Marten docs in the <c>location</c> schema (so they survive raw-GPS retention drop).
 /// A rollup window reprocesses from the arrival of the stay in progress at its start, so stays and trips crossing midnight
 /// stay whole. Idempotent — re-running a window replaces that device's docs in it.</summary>
-public sealed class TripVisitService(NpgsqlDataSource db, IDocumentSession session, PlaceLabelService labels, IOptions<LocationRollupOptions> options)
+public sealed class TripVisitService(NpgsqlDataSource db, IDocumentSession session, IPlaceLabeler labels, IOptions<LocationRollupOptions> options)
 {
     /// <summary>Bump when visit/trip derivation changes; the maintenance pass then rebuilds the retention window.</summary>
-    public const int AlgorithmVersion = 3;
+    public const int AlgorithmVersion = 4;
 
     private static readonly TimeSpan AnchorReach = TimeSpan.FromHours(12);
+
+    private static readonly TimeSpan MaxTripGap = TimeSpan.FromMinutes(30);
 
     private readonly TimeZoneInfo _tz = TimeZoneInfo.FindSystemTimeZoneById(options.Value.TimeZoneId);
 
@@ -52,7 +54,7 @@ public sealed class TripVisitService(NpgsqlDataSource db, IDocumentSession sessi
                 RadiusM = s.RadiusM,
                 SampleCount = s.Count,
                 MaxGapS = s.MaxGapS,
-                PlaceLabel = await labels.ResolveAsync(s.Lat, s.Lon, ct),
+                PlaceLabel = await labels.LabelAsync(s.Lat, s.Lon, ct),
             });
         }
 
@@ -144,29 +146,50 @@ public sealed class TripVisitService(NpgsqlDataSource db, IDocumentSession sessi
         var trips = new List<LocationTrip>();
         for (var k = 0; k + 1 < stays.Count; k++)
         {
-            var seg = points.GetRange(stays[k].LastIndex, stays[k + 1].FirstIndex - stays[k].LastIndex + 1);
-            double dist = 0;
-            for (var m = 1; m < seg.Count; m++) dist += Geo.HaversineMeters(seg[m - 1].Lat, seg[m - 1].Lon, seg[m].Lat, seg[m].Lon);
-            var durationS = (stays[k + 1].Arrive - stays[k].Depart).TotalSeconds;
-
-            trips.Add(new LocationTrip
+            var runs = SplitAtGaps(points.GetRange(stays[k].LastIndex, stays[k + 1].FirstIndex - stays[k].LastIndex + 1));
+            for (var r = 0; r < runs.Count; r++)
             {
-                Id = Guid.NewGuid(),
-                PrincipalId = pid,
-                DeviceId = did,
-                StartTs = stays[k].Depart,
-                EndTs = stays[k + 1].Arrive,
-                FromVisitId = visits[k].Id,
-                ToVisitId = visits[k + 1].Id,
-                DistanceM = dist,
-                DurationS = durationS,
-                DominantActivity = TripModeClassifier.Classify(seg),
-                AvgSpeedMps = durationS > 0 ? dist / durationS : 0,
-                MaxSpeedMps = seg.Max(s => s.TrustedSpeedMps) ?? 0,
-            });
+                if (runs[r].Count < 2) continue;
+                trips.Add(BuildTrip(pid, did, runs[r], r == 0 ? visits[k].Id : null, r == runs.Count - 1 ? visits[k + 1].Id : null));
+            }
         }
 
         return trips;
+    }
+
+    private static List<List<RollupPoint>> SplitAtGaps(List<RollupPoint> seg)
+    {
+        var runs = new List<List<RollupPoint>> { new() { seg[0] } };
+        for (var m = 1; m < seg.Count; m++)
+        {
+            if (seg[m].Ts - seg[m - 1].Ts > MaxTripGap) runs.Add([]);
+            runs[^1].Add(seg[m]);
+        }
+
+        return runs;
+    }
+
+    private static LocationTrip BuildTrip(Guid pid, Guid did, List<RollupPoint> run, Guid? fromVisitId, Guid? toVisitId)
+    {
+        double dist = 0;
+        for (var m = 1; m < run.Count; m++) dist += Geo.HaversineMeters(run[m - 1].Lat, run[m - 1].Lon, run[m].Lat, run[m].Lon);
+        var durationS = (run[^1].Ts - run[0].Ts).TotalSeconds;
+
+        return new LocationTrip
+        {
+            Id = Guid.NewGuid(),
+            PrincipalId = pid,
+            DeviceId = did,
+            StartTs = run[0].Ts,
+            EndTs = run[^1].Ts,
+            FromVisitId = fromVisitId,
+            ToVisitId = toVisitId,
+            DistanceM = dist,
+            DurationS = durationS,
+            DominantActivity = TripModeClassifier.Classify(run),
+            AvgSpeedMps = durationS > 0 ? dist / durationS : 0,
+            MaxSpeedMps = run.Max(s => s.TrustedSpeedMps) ?? 0,
+        };
     }
 
     private static double OverlapS(DateTimeOffset start, DateTimeOffset end, DateTimeOffset windowStart, DateTimeOffset windowEnd)

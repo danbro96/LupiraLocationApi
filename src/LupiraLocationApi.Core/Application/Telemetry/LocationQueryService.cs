@@ -10,7 +10,7 @@ namespace LupiraLocationApi.Core.Application.Telemetry;
 /// <summary>Read API over a principal's own location data. Every query hard-filters <c>principal_id = caller</c>, which
 /// IS the authorization boundary — a foreign device id simply matches nothing. Raw track is owner-only; the coarse
 /// "where was I" answer is the only thing safe to surface for cross-service synergy.</summary>
-public sealed class LocationQueryService(NpgsqlDataSource db, IDocumentSession session, PlaceLabelService labels)
+public sealed class LocationQueryService(NpgsqlDataSource db, IDocumentSession session, IPlaceLabeler labels)
 {
     private const int Cap = 50_000;
 
@@ -166,46 +166,84 @@ public sealed class LocationQueryService(NpgsqlDataSource db, IDocumentSession s
             .FirstOrDefaultAsync(ct);
         if (visit is not null)
         {
-            var (qlat, qlon) = PlaceLabel.Quantize(visit.CentroidLat, visit.CentroidLon);
-            var label = visit.PlaceLabel ?? await labels.ResolveAsync(visit.CentroidLat, visit.CentroidLon, ct);
-            return OpResult<PlaceLabelAtDto>.Ok(new PlaceLabelAtDto { Ts = ts, Label = label, Lat = qlat, Lon = qlon, Source = "visit" });
+            var (qlat, qlon) = CoarseCoordinate.Quantize(visit.CentroidLat, visit.CentroidLon);
+            var label = visit.PlaceLabel ?? await labels.LabelAsync(visit.CentroidLat, visit.CentroidLon, ct);
+            var visitFix = await NearestFixAsync(pid, ts, visit.ArriveTs, visit.DepartTs, ct);
+            return OpResult<PlaceLabelAtDto>.Ok(new PlaceLabelAtDto
+            {
+                Ts = ts,
+                Label = label,
+                Lat = qlat,
+                Lon = qlon,
+                Source = "visit",
+                FixTs = visitFix?.Ts,
+                RadiusM = visit.RadiusM,
+                MaxGapS = visit.MaxGapS,
+            });
         }
 
-        // One indexed probe each side of ts; a fix further away than MaxFixAge says nothing about where the caller was.
+        // A fix further away than MaxFixAge says nothing about where the caller was.
+        var nearest = await NearestFixAsync(pid, ts, ts - MaxFixAge, ts + MaxFixAge, ct);
+        if (nearest is { } hit)
+        {
+            var (qlat, qlon) = CoarseCoordinate.Quantize(hit.Lat, hit.Lon);
+            var label = await labels.LabelAsync(hit.Lat, hit.Lon, ct);
+            return OpResult<PlaceLabelAtDto>.Ok(new PlaceLabelAtDto
+            {
+                Ts = ts,
+                Label = label,
+                Lat = qlat,
+                Lon = qlon,
+                Source = "fix",
+                FixTs = hit.Ts,
+                RadiusM = null,
+                MaxGapS = null,
+            });
+        }
+
+        return OpResult<PlaceLabelAtDto>.Ok(new PlaceLabelAtDto
+        {
+            Ts = ts,
+            Label = null,
+            Lat = 0,
+            Lon = 0,
+            Source = "none",
+            FixTs = null,
+            RadiusM = null,
+            MaxGapS = null,
+        });
+    }
+
+    /// <summary>One indexed probe each side of ts, within [from, to].</summary>
+    private async Task<(DateTimeOffset Ts, double Lat, double Lon)?> NearestFixAsync(
+        Guid pid, DateTimeOffset ts, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    {
         const string sql = """
             (SELECT ts, lat, lon FROM telemetry.location_point
-             WHERE principal_id = @pid AND ts <= @ts AND ts >= @ts - @maxAge
+             WHERE principal_id = @pid AND ts <= @ts AND ts >= @from
                AND (accuracy_m IS NULL OR accuracy_m <= 50) AND is_mock = false
              ORDER BY ts DESC LIMIT 1)
             UNION ALL
             (SELECT ts, lat, lon FROM telemetry.location_point
-             WHERE principal_id = @pid AND ts > @ts AND ts <= @ts + @maxAge
+             WHERE principal_id = @pid AND ts > @ts AND ts <= @to
                AND (accuracy_m IS NULL OR accuracy_m <= 50) AND is_mock = false
              ORDER BY ts LIMIT 1)
             """;
         (DateTimeOffset Ts, double Lat, double Lon)? nearest = null;
-        await using (var conn = await db.OpenConnectionAsync(ct))
-        await using (var cmd = new NpgsqlCommand(sql, conn))
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("pid", pid);
+        cmd.Parameters.AddWithValue("ts", NpgsqlDbType.TimestampTz, ts.UtcDateTime);
+        cmd.Parameters.AddWithValue("from", NpgsqlDbType.TimestampTz, from.UtcDateTime);
+        cmd.Parameters.AddWithValue("to", NpgsqlDbType.TimestampTz, to.UtcDateTime);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
         {
-            cmd.Parameters.AddWithValue("pid", pid);
-            cmd.Parameters.AddWithValue("ts", NpgsqlDbType.TimestampTz, ts.UtcDateTime);
-            cmd.Parameters.AddWithValue("maxAge", MaxFixAge);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct))
-            {
-                var fix = (Utc(r, 0), r.GetDouble(1), r.GetDouble(2));
-                if (nearest is not { } best || (fix.Item1 - ts).Duration() < (best.Ts - ts).Duration()) nearest = fix;
-            }
+            var fix = (Utc(r, 0), r.GetDouble(1), r.GetDouble(2));
+            if (nearest is not { } best || (fix.Item1 - ts).Duration() < (best.Ts - ts).Duration()) nearest = fix;
         }
 
-        if (nearest is { } hit)
-        {
-            var (qlat, qlon) = PlaceLabel.Quantize(hit.Lat, hit.Lon);
-            var label = await labels.ResolveAsync(hit.Lat, hit.Lon, ct);
-            return OpResult<PlaceLabelAtDto>.Ok(new PlaceLabelAtDto { Ts = ts, Label = label, Lat = qlat, Lon = qlon, Source = "fix", FixTs = hit.Ts });
-        }
-
-        return OpResult<PlaceLabelAtDto>.Ok(new PlaceLabelAtDto { Ts = ts, Label = null, Lat = 0, Lon = 0, Source = "none" });
+        return nearest;
     }
 
     public async Task<OpResult> PurgeRangeAsync(Guid pid, Guid? deviceId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default)

@@ -153,9 +153,13 @@ public sealed class LocationQueryTests(LocationApiTestFactory factory) : Integra
         await IngestLocationAsync(key, BuildTwoVisitTrack(baseTs));
         await RollupAsync(pid, deviceId, day);
 
-        var at = await api.GetFromJsonAsync<PlaceLabelAtDto>($"/location/at?ts={Q(baseTs.AddMinutes(8))}");
+        var at = await api.GetFromJsonAsync<PlaceLabelAtDto>($"/location/at?ts={Q(baseTs.AddMinutes(8).AddSeconds(20))}");
         Assert.Equal("visit", at!.Source);
+        Assert.Equal(baseTs.AddMinutes(8), at.FixTs);
         Assert.True(at.Lat != 0);   // coarse (quantized) coordinate, never the raw fix
+        Assert.Equal(FakePlaceLabeler.LabelFor(59.300, 18.000), at.Label);
+        Assert.Equal(0, at.RadiusM!.Value, 3);
+        Assert.Equal(120, at.MaxGapS);
     }
 
     [Fact]
@@ -164,10 +168,14 @@ public sealed class LocationQueryTests(LocationApiTestFactory factory) : Integra
         var api = Factory.ApiClient("alice@x.test");
         var (_, key, _) = await SetupDeviceAsync(api);
         var (_, baseTs) = SafeDay();
-        await IngestLocationAsync(key, [Fix(1, baseTs, 59.300, 18.000)]);  // single fix → no visit
+        await IngestLocationAsync(key, [Fix(1, baseTs, 59.30042, 18.00037)]);  // single fix → no visit
         var at = await api.GetFromJsonAsync<PlaceLabelAtDto>($"/location/at?ts={Q(baseTs.AddMinutes(10))}");
         Assert.Equal("fix", at!.Source);
         Assert.Equal(baseTs, at.FixTs);
+        Assert.Equal(FakePlaceLabeler.LabelFor(59.30042, 18.00037), at.Label);
+        Assert.Equal((59.300, 18.000), (at.Lat, at.Lon));
+        Assert.Null(at.RadiusM);
+        Assert.Null(at.MaxGapS);
     }
 
     [Fact]
