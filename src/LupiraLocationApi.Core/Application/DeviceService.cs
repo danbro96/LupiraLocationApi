@@ -90,23 +90,6 @@ public sealed class DeviceService(IDocumentSession session, LocationIngestServic
         return OpResult.Ok();
     }
 
-    public async Task<OpResult<DeviceDto>> SetExternalIdAsync(Guid principalId, Guid deviceId, SetDeviceExternalIdRequest r, CancellationToken ct = default)
-    {
-        var device = await session.LoadAsync<Device>(deviceId, ct);
-        if (device is null || device.PrincipalId != principalId || device.RetiredAt is not null) return OpResult<DeviceDto>.NotFound();
-        if (string.IsNullOrWhiteSpace(r.ExternalId)) return OpResult<DeviceDto>.Invalid("External id is required.");
-
-        var externalId = r.ExternalId.Trim();
-        var taken = await session.Query<Device>()
-            .AnyAsync(d => d.PrincipalId == principalId && d.ExternalId == externalId && d.RetiredAt == null && d.Id != deviceId, ct);
-        if (taken) return OpResult<DeviceDto>.Conflict("Another active device already has this external id.");
-
-        device.ExternalId = externalId;
-        session.Store(device);
-        await session.SaveChangesAsync(ct);
-        return OpResult<DeviceDto>.Ok(device.ToResponse());
-    }
-
     private async Task RevokeActiveKeysAsync(Guid deviceId, CancellationToken ct)
     {
         var keys = await session.Query<DeviceApiKey>().Where(k => k.DeviceId == deviceId && k.RevokedAt == null).ToListAsync(ct);

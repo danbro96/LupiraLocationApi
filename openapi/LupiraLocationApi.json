@@ -330,103 +330,6 @@
         ]
       }
     },
-    "/devices/{id}/external-id": {
-      "put": {
-        "tags": [
-          "Devices"
-        ],
-        "summary": "Record a device's own stable id, so a registration with it re-keys this device.",
-        "operationId": "SetDeviceExternalId",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetDeviceExternalIdRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeviceDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Bearer": [ ]
-          }
-        ]
-      }
-    },
     "/ingest/location": {
       "post": {
         "tags": [
@@ -2051,18 +1954,6 @@
           }
         },
         "description": "Rename a device."
-      },
-      "SetDeviceExternalIdRequest": {
-        "required": [
-          "externalId"
-        ],
-        "type": "object",
-        "properties": {
-          "externalId": {
-            "type": "string"
-          }
-        },
-        "description": "Record the device's own stable id, so a later registration with it re-keys this device."
       },
       "TrackingStateDto": {
         "required": [

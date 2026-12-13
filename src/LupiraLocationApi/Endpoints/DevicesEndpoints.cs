@@ -28,14 +28,6 @@ public static class DevicesEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithName("RenameDevice");
 
-        g.MapPut("/{id:guid}/external-id", (Guid id, SetDeviceExternalIdRequest body, DevicesHandler h, CancellationToken ct) => h.SetExternalIdAsync(id, body, ct))
-            .WithSummary("Record a device's own stable id, so a registration with it re-keys this device.")
-            .Produces<DeviceDto>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithName("SetDeviceExternalId");
-
         g.MapDelete("/{id:guid}", (Guid id, DevicesHandler h, CancellationToken ct) => h.RetireAsync(id, ct))
             .WithSummary("Retire a device (revokes its ingest keys).")
             .Produces(StatusCodes.Status204NoContent)

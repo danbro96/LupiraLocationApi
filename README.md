@@ -52,7 +52,6 @@ REST — `ApiPolicy` (OIDC JWT):
 | GET | `/devices` | List the caller's devices. |
 | POST | `/devices` | Register a device, or re-key the caller's active device with the same `externalId`; returns the one-time ingest API key and the device's `lastSeq`. |
 | PUT | `/devices/{id}` | Rename a device. |
-| PUT | `/devices/{id}/external-id` | Record a device's own stable id (409 if another active device holds it). |
 | DELETE | `/devices/{id}` | Retire a device (revokes its ingest keys). |
 | GET | `/location/current` | Latest known location per device. |
 | GET | `/location/track` | Raw track over a time range (capped). |

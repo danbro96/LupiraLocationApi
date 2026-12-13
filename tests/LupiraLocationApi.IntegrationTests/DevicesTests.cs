@@ -66,7 +66,6 @@ public sealed class DevicesTests(LocationApiTestFactory factory) : IntegrationTe
         var b = Factory.ApiClient("b@x.test");
         Assert.Equal(HttpStatusCode.NotFound, (await b.PutAsJsonAsync($"/devices/{regA.Device.Id}", new RenameDeviceRequest { Label = "Hijack" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await b.DeleteAsync($"/devices/{regA.Device.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await b.PutAsJsonAsync($"/devices/{regA.Device.Id}/external-id", new SetDeviceExternalIdRequest { ExternalId = "android-b" })).StatusCode);
     }
 
     [Fact]
@@ -164,39 +163,6 @@ public sealed class DevicesTests(LocationApiTestFactory factory) : IntegrationTe
 
         Assert.NotEqual(regA.Device.Id, regB.Device.Id);
         Assert.Equal(HttpStatusCode.Accepted, (await PostNdjson(Factory.DeviceKeyClient(regA.ApiKey), "/ingest/location", [Fix(1, DateTimeOffset.UtcNow.AddMinutes(-1), 59.3, 18.0)])).StatusCode);
-    }
-
-    [Fact]
-    public async Task Set_external_id_binds_a_device_for_rekeying()
-    {
-        var api = Factory.ApiClient("alice@x.test");
-        var reg = await RegisterDeviceAsync(api);
-
-        var bind = await api.PutAsJsonAsync($"/devices/{reg.Device.Id}/external-id", new SetDeviceExternalIdRequest { ExternalId = "android-1" });
-        bind.EnsureSuccessStatusCode();
-        Assert.Equal("android-1", (await bind.Content.ReadFromJsonAsync<DeviceDto>())!.ExternalId);
-
-        Assert.Equal(reg.Device.Id, (await RegisterPhoneAsync(api, "android-1")).Device.Id);
-    }
-
-    [Fact]
-    public async Task Set_external_id_held_by_another_active_device_is_409()
-    {
-        var api = Factory.ApiClient("alice@x.test");
-        await RegisterPhoneAsync(api, "android-1");
-        var other = await RegisterDeviceAsync(api);
-
-        var resp = await api.PutAsJsonAsync($"/devices/{other.Device.Id}/external-id", new SetDeviceExternalIdRequest { ExternalId = "android-1" });
-        Assert.Equal(HttpStatusCode.Conflict, resp.StatusCode);
-    }
-
-    [Fact]
-    public async Task Set_blank_external_id_is_400()
-    {
-        var api = Factory.ApiClient("alice@x.test");
-        var reg = await RegisterDeviceAsync(api);
-        var resp = await api.PutAsJsonAsync($"/devices/{reg.Device.Id}/external-id", new SetDeviceExternalIdRequest { ExternalId = " " });
-        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }
 
     private static async Task<RegisterDeviceResponse> RegisterPhoneAsync(HttpClient api, string externalId)
